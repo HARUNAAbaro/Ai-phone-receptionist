@@ -1,0 +1,139 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Customer {
+  id           String   @id @default(cuid())
+  name         String?
+  phone        String   @unique
+  email        String?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  calls        Call[]
+  appointments Appointment[]
+  requests     ServiceRequest[]
+}
+
+model Service {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  duration    Int      @default(30)
+  department  String   @default("General")
+  active      Boolean  @default(true)
+  price       Int?
+  createdAt   DateTime @default(now())
+  appointments Appointment[]
+  slots       ScheduleSlot[]
+}
+
+model ScheduleSlot {
+  id        String   @id @default(cuid())
+  startsAt  DateTime
+  endsAt    DateTime
+  capacity  Int      @default(1)
+  active    Boolean  @default(true)
+  serviceId String?
+  service   Service? @relation(fields: [serviceId], references: [id])
+  appointments Appointment[]
+  @@unique([startsAt, serviceId])
+}
+
+model Appointment {
+  id             String   @id @default(cuid())
+  customerId     String
+  customer       Customer @relation(fields: [customerId], references: [id])
+  serviceId      String
+  service        Service  @relation(fields: [serviceId], references: [id])
+  slotId         String?
+  slot           ScheduleSlot? @relation(fields: [slotId], references: [id])
+  startsAt       DateTime
+  endsAt         DateTime
+  status         String   @default("confirmed")
+  notes          String?
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@index([startsAt, status])
+  @@index([customerId])
+}
+
+model ServiceRequest {
+  id             String   @id @default(cuid())
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  callerPhone    String?
+  department     String
+  title          String
+  description    String
+  priority       String   @default("normal")
+  status         String   @default("pending")
+  assignedTo     String?
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Call {
+  id             String   @id @default(cuid())
+  twilioCallSid  String   @unique
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  direction      String   @default("inbound")
+  fromNumber     String?
+  toNumber       String?
+  status         String   @default("ringing")
+  startedAt      DateTime @default(now())
+  endedAt        DateTime?
+  duration       Int?
+  intent         String?
+  summary        String?
+  unresolved     String?
+  transcript     Json?
+  recordingUrl   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  taskLogs       TaskLog[]
+}
+
+model TaskLog {
+  id        String   @id @default(cuid())
+  callId    String?
+  call      Call?    @relation(fields: [callId], references: [id])
+  toolName  String
+  input     Json
+  output    Json?
+  success   Boolean
+  error     String?
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actor     String
+  action    String
+  entity    String
+  entityId  String?
+  data      Json?
+  createdAt DateTime @default(now())
+}
+
+model AgentConfig {
+  id             String  @id @default("default")
+  greeting       String  @default("Thank you for calling. This call may be monitored for service quality. How can I help you today?")
+  voice          String  @default("alloy")
+  transferNumber String?
+  instructions   String?
+  smsEnabled     Boolean @default(true)
+  recordingEnabled Boolean @default(false)
+  updatedAt      DateTime @updatedAt
+}
+
+
+

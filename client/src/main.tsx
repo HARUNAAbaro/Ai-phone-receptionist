@@ -13,15 +13,30 @@ function App() {
   const [selectedCharacter, setSelectedCharacter] = useState<any>(null);
   const [memories, setMemories] = useState<any[]>([]);
   const headers = () => ({ "content-type": "application/json", "x-admin-api-key": apiKey });
-  const get = async (path: string) => (await fetch(path, { headers: headers() })).json();
+  const get = async (path: string) => {
+    try {
+      const response = await fetch(path, { headers: headers() });
+      if (!response.ok) return null;
+      return await response.json();
+    } catch {
+      return null;
+    }
+  };
 
   const refresh = async () => {
     try {
-      setDashboard(await get("/api/dashboard"));
-      setCharacters(await get("/api/characters"));
-      setStories(await get("/api/stories"));
-      setCalls(await get("/api/calls"));
-      if (selectedCharacter) setMemories(await get(`/api/characters/${selectedCharacter.id}/memories`));
+      const dash = await get("/api/dashboard");
+      if (dash) setDashboard(dash);
+      const characterData = await get("/api/characters");
+      if (Array.isArray(characterData)) setCharacters(characterData);
+      const storyData = await get("/api/stories");
+      if (Array.isArray(storyData)) setStories(storyData);
+      const callData = await get("/api/calls");
+      if (Array.isArray(callData)) setCalls(callData);
+      if (selectedCharacter) {
+        const memoryData = await get(`/api/characters/${selectedCharacter.id}/memories`);
+        if (Array.isArray(memoryData)) setMemories(memoryData);
+      }
     } catch (error) { console.error(error); }
   };
 

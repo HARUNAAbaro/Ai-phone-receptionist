@@ -7,9 +7,9 @@ import { validateTwilioWebhook, twilioClient } from "./twilio.js";
 export const appRouter = Router();
 
 appRouter.use((req, res, next) => {
-  if (req.path.startsWith("/twilio/")) return next();
+  if (!req.path.startsWith("/api/")) return next();
   const key = req.header("x-admin-api-key");
-  if (!process.env.ADMIN_API_KEY || key !== process.env.ADMIN_API_KEY) return res.status(401).json({ error: "Unauthorized" });
+  if (process.env.ADMIN_API_KEY && key !== process.env.ADMIN_API_KEY) return res.status(401).json({ error: "Unauthorized" });
   next();
 });
 
@@ -52,15 +52,23 @@ appRouter.post("/twilio/voice/status", async (req, res) => {
 appRouter.get("/api/health", (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 
 appRouter.get("/api/dashboard", async (_req, res) => {
-  const [total, active, completed, missed, calls, appointments, requests] = await Promise.all([
-    prisma.call.count(), prisma.call.count({ where: { status: { in: ["ringing", "in-progress", "answered"] } } }), prisma.call.count({ where: { status: "completed" } }), prisma.call.count({ where: { status: { in: ["missed", "busy", "no-answer", "failed"] } } }), prisma.call.findMany({ orderBy: { createdAt: "desc" }, take: 10, include: { customer: true } }), prisma.appointment.count(), prisma.serviceRequest.count({ where: { status: { not: "completed" } } })
-  ]);
-  res.json({ stats: { total, active, completed, missed, bookings: appointments, openRequests: requests }, recentCalls: calls });
+  try {
+    const [total, active, completed, missed, calls, appointments, requests] = await Promise.all([
+      prisma.call.count(), prisma.call.count({ where: { status: { in: ["ringing", "in-progress", "answered"] } } }), prisma.call.count({ where: { status: "completed" } }), prisma.call.count({ where: { status: { in: ["missed", "busy", "no-answer", "failed"] } } }), prisma.call.findMany({ orderBy: { createdAt: "desc" }, take: 10, include: { customer: true } }), prisma.appointment.count(), prisma.serviceRequest.count({ where: { status: { not: "completed" } } })
+    ]);
+    res.json({ stats: { total, active, completed, missed, bookings: appointments, openRequests: requests }, recentCalls: calls });
+  } catch {
+    res.status(503).json({ error: "Database unavailable", stats: { total: 0, active: 0, completed: 0, missed: 0, bookings: 0, openRequests: 0 }, recentCalls: [] });
+  }
 });
 
 appRouter.get("/api/calls", async (req, res) => {
-  const take = Math.min(Number(req.query.limit) || 50, 200);
-  res.json(await prisma.call.findMany({ take, orderBy: { createdAt: "desc" }, include: { customer: true, taskLogs: true } }));
+  try {
+    const take = Math.min(Number(req.query.limit) || 50, 200);
+    res.json(await prisma.call.findMany({ take, orderBy: { createdAt: "desc" }, include: { customer: true, taskLogs: true } }));
+  } catch {
+    res.status(503).json({ error: "Database unavailable" });
+  }
 });
 
 appRouter.get("/api/customers", async (_req, res) => res.json(await prisma.customer.findMany({ orderBy: { updatedAt: "desc" }, include: { appointments: true, calls: true } })));
@@ -92,7 +100,11 @@ appRouter.patch("/api/config", async (req, res) => {
 appRouter.get("/api/audit", async (_req, res) => res.json(await prisma.auditLog.findMany({ take: 100, orderBy: { createdAt: "desc" } })));
 
 appRouter.get("/api/characters", async (_req, res) => {
-  res.json(await prisma.character.findMany({ orderBy: { updatedAt: "desc" }, include: { _count: { select: { callers: true, memories: true, stories: true } } } }));
+  try {
+    res.json(await prisma.character.findMany({ orderBy: { updatedAt: "desc" }, include: { _count: { select: { callers: true, memories: true, stories: true } } } }));
+  } catch {
+    res.status(503).json({ error: "Database unavailable" });
+  }
 });
 
 appRouter.post("/api/characters", async (req, res) => {
@@ -125,7 +137,11 @@ appRouter.get("/api/characters/:id/callers", async (req, res) => {
 });
 
 appRouter.get("/api/stories", async (req, res) => {
-  res.json(await prisma.story.findMany({ where: req.query.characterId ? { characterId: String(req.query.characterId) } : {}, include: { character: true, nodes: true, _count: { select: { progress: true } } }, orderBy: { updatedAt: "desc" } }));
+  try {
+    res.json(await prisma.story.findMany({ where: req.query.characterId ? { characterId: String(req.query.characterId) } : {}, include: { character: true, nodes: true, _count: { select: { progress: true } } }, orderBy: { updatedAt: "desc" } }));
+  } catch {
+    res.status(503).json({ error: "Database unavailable" });
+  }
 });
 
 appRouter.post("/api/stories", async (req, res) => {

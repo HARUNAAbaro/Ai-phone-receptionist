@@ -1,76 +1,123 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Activity, CalendarDays, Headphones, Settings, ClipboardList, PhoneOutgoing, UserRound } from "lucide-react";
+import { Activity, Users, ScrollText, Settings, Phone, Sparkles, BookOpen } from "lucide-react";
 import "./styles.css";
-
-const iconMap: any = { calls: Headphones, calendar: CalendarDays, customers: UserRound, requests: ClipboardList, settings: Settings };
-
-type Stats = { total:number; active:number; completed:number; missed:number; bookings:number; openRequests:number };
 
 function App() {
   const [page, setPage] = useState("Overview");
-  const [stats, setStats] = useState<Stats>({total:0,active:0,completed:0,missed:0,bookings:0,openRequests:0});
-  const [calls, setCalls] = useState<any[]>([]);
-  const [customers, setCustomers] = useState<any[]>([]);
-  const [appointments, setAppointments] = useState<any[]>([]);
-  const [requests, setRequests] = useState<any[]>([]);
-  const [services, setServices] = useState<any[]>([]);
-  const [config, setConfig] = useState<any>({});
   const [apiKey, setApiKey] = useState(localStorage.getItem("adminApiKey") ?? "");
-
-  const headers = () => ({ "content-type":"application/json", "x-admin-api-key":apiKey });
-  const get = async (path:string) => (await fetch(path,{headers:headers()})).json();
+  const [dashboard, setDashboard] = useState<any>({ stats: {}, recentCalls: [] });
+  const [characters, setCharacters] = useState<any[]>([]);
+  const [stories, setStories] = useState<any[]>([]);
+  const [calls, setCalls] = useState<any[]>([]);
+  const [selectedCharacter, setSelectedCharacter] = useState<any>(null);
+  const [memories, setMemories] = useState<any[]>([]);
+  const headers = () => ({ "content-type": "application/json", "x-admin-api-key": apiKey });
+  const get = async (path: string) => (await fetch(path, { headers: headers() })).json();
 
   const refresh = async () => {
     try {
-      const dash = await get("/api/dashboard"); setStats(dash.stats ?? stats); setCalls(dash.recentCalls ?? []);
-      if (page === "Customers") setCustomers(await get("/api/customers"));
-      if (page === "Appointments") setAppointments(await get("/api/appointments"));
-      if (page === "Requests") setRequests(await get("/api/requests"));
-      if (page === "Settings") { setConfig(await get("/api/config") ?? {}); setServices(await get("/api/services")); }
-    } catch (e) { console.error(e); }
+      setDashboard(await get("/api/dashboard"));
+      setCharacters(await get("/api/characters"));
+      setStories(await get("/api/stories"));
+      setCalls(await get("/api/calls"));
+      if (selectedCharacter) setMemories(await get(`/api/characters/${selectedCharacter.id}/memories`));
+    } catch (error) { console.error(error); }
   };
 
-  useEffect(() => { localStorage.setItem("adminApiKey", apiKey); refresh(); }, [apiKey, page]);
+  useEffect(() => {
+    localStorage.setItem("adminApiKey", apiKey);
+    refresh();
+  }, [apiKey, page]);
 
-  const nav = ["Overview","Calls","Appointments","Customers","Requests","Settings"];
-  const saveConfig = async () => { await fetch("/api/config",{method:"PATCH",headers:headers(),body:JSON.stringify(config)}); };
-  const outbound = async () => {
-    const to = prompt("Phone number in E.164 format, e.g. +15551234567");
-    if (!to) return;
-    const r = await fetch("/api/calls/outbound",{method:"POST",headers:headers(),body:JSON.stringify({to})});
-    alert(r.ok ? "Outbound call started" : "Call failed: " + JSON.stringify(await r.json()));
+  const nav = [
+    ["Overview", Activity],
+    ["Characters", Users],
+    ["Stories", ScrollText],
+    ["Call analytics", Phone],
+    ["Settings", Settings]
+  ] as const;
+
+  const saveCharacter = async () => {
+    if (!selectedCharacter) return;
+    await fetch(`/api/characters/${selectedCharacter.id}`, { method: "PATCH", headers: headers(), body: JSON.stringify(selectedCharacter) });
   };
 
   return <div className="app">
     <aside>
-      <div className="brand"><div className="brandmark"><PhoneOutgoing size={20}/></div><div><b>Reception</b><span>AI Operations</span></div></div>
-      <nav>{nav.map(n => <button key={n} className={page===n?"active":""} onClick={()=>setPage(n)}><span className="navicon">{n[0]}</span>{n}</button>)}</nav>
-      <div className="aside-status"><i/>System operational</div>
+      <div className="brand"><div className="brandmark"><Sparkles size={20}/></div><div><b>Midnight</b><span>Voice NPC Studio</span></div></div>
+      <nav>{nav.map(([name, Icon]) => <button key={name} className={page === name ? "active" : ""} onClick={() => setPage(name)}><Icon size={17}/>{name}</button>)}</nav>
+      <div className="aside-status"><i/>Realtime engine ready</div>
     </aside>
     <main>
-      <header><div><p>Operations / {page}</p><h1>{page}</h1></div><div className="header-actions"><input type="password" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder="Admin API key"/><button className="primary" onClick={outbound}><PhoneOutgoing size={16}/> Start outbound call</button></div></header>
+      <header>
+        <div><p>Character operations / {page}</p><h1>{page}</h1></div>
+        <input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="Admin API key"/>
+      </header>
+
       {page === "Overview" && <>
         <div className="metrics">
-          <Metric title="Total calls" value={stats.total} icon="calls" change="All time"/>
-          <Metric title="Active calls" value={stats.active} icon="activity" change="Live now" live/>
-          <Metric title="Completed" value={stats.completed} icon="calls" change="Successful calls"/>
-          <Metric title="Open requests" value={stats.openRequests} icon="requests" change="Needs attention"/>
+          <Metric title="Total calls" value={dashboard.stats?.total ?? 0} change="All time"/>
+          <Metric title="Active calls" value={dashboard.stats?.active ?? 0} change="Live now" live/>
+          <Metric title="Characters" value={characters.length} change="Deployed"/>
+          <Metric title="Storylines" value={stories.length} change="Configured"/>
         </div>
-        <section className="panel"><div className="panel-head"><div><h2>Recent calls</h2><p>Latest phone activity</p></div></div><CallTable calls={calls}/></section>
+        <section className="panel"><div className="panel-head"><div><h2>Recent character calls</h2><p>Live and historical interactions</p></div></div><CallTable calls={dashboard.recentCalls ?? calls}/></section>
       </>}
-      {page === "Calls" && <section className="panel"><div className="panel-head"><h2>Call history</h2></div><CallTable calls={calls}/></section>}
-      {page === "Appointments" && <section className="panel"><div className="panel-head"><h2>Appointments</h2></div><table><thead><tr><th>Customer</th><th>Service</th><th>Start</th><th>Status</th></tr></thead><tbody>{appointments.map(a=><tr key={a.id}><td>{a.customer?.name || a.customer?.phone}</td><td>{a.service?.name}</td><td>{new Date(a.startsAt).toLocaleString()}</td><td><Status s={a.status}/></td></tr>)}</tbody></table></section>}
-      {page === "Customers" && <section className="panel"><div className="panel-head"><h2>Customers</h2></div><table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Calls</th></tr></thead><tbody>{customers.map(c=><tr key={c.id}><td>{c.name || "Unknown"}</td><td>{c.phone}</td><td>{c.email || "—"}</td><td>{c.calls?.length ?? 0}</td></tr>)}</tbody></table></section>}
-      {page === "Requests" && <section className="panel"><div className="panel-head"><h2>Service requests</h2></div><table><thead><tr><th>Department</th><th>Request</th><th>Priority</th><th>Status</th></tr></thead><tbody>{requests.map(r=><tr key={r.id}><td>{r.department}</td><td><b>{r.title}</b><small>{r.description}</small></td><td>{r.priority}</td><td><select defaultValue={r.status} onChange={async e=>{await fetch(`/api/requests/${r.id}`,{method:"PATCH",headers:headers(),body:JSON.stringify({status:e.target.value})});refresh();}}><option>pending</option><option>in-progress</option><option>completed</option><option>cancelled</option></select></td></tr>)}</tbody></table></section>}
-      {page === "Settings" && <section className="settings"><div className="panel"><h2>Agent configuration</h2><label>Greeting<textarea value={config.greeting ?? ""} onChange={e=>setConfig({...config,greeting:e.target.value})}/></label><label>Operating instructions<textarea value={config.instructions ?? ""} onChange={e=>setConfig({...config,instructions:e.target.value})}/></label><label>Voice<select value={config.voice ?? "alloy"} onChange={e=>setConfig({...config,voice:e.target.value})}><option>alloy</option><option>ash</option><option>coral</option><option>sage</option><option>shimmer</option></select></label><label>Human transfer number<input value={config.transferNumber ?? ""} onChange={e=>setConfig({...config,transferNumber:e.target.value})}/></label><label className="check"><input type="checkbox" checked={config.smsEnabled ?? false} onChange={e=>setConfig({...config,smsEnabled:e.target.checked})}/> Enable SMS confirmations</label><button className="primary" onClick={saveConfig}>Save configuration</button></div><div className="panel"><h2>Services</h2>{services.map(s=><div className="service-row" key={s.id}><b>{s.name}</b><span>{s.department}</span><span>{s.duration} min</span></div>)}</div></section>}
+
+      {page === "Characters" && <div className="character-layout">
+        <section className="panel character-list"><div className="panel-head"><h2>Characters</h2></div>
+          {characters.map(c => <button key={c.id} className={selectedCharacter?.id === c.id ? "character-card selected" : "character-card"} onClick={() => setSelectedCharacter(c)}>
+            <div className="avatar">{c.name?.slice(0, 1) || "C"}</div><div><b>{c.name}</b><span>{c._count?.callers ?? 0} callers Â· {c._count?.memories ?? 0} memories</span></div>
+          </button>)}
+          {!characters.length && <p className="empty">Run the seed to create Mara, or create a character through the API.</p>}
+        </section>
+        {selectedCharacter && <section className="panel character-editor">
+          <div className="panel-head"><div><h2>{selectedCharacter.name}</h2><p>Identity and voice configuration</p></div></div>
+          <div className="form-grid">
+            <label>Name<input value={selectedCharacter.name ?? ""} onChange={e => setSelectedCharacter({...selectedCharacter, name:e.target.value})}/></label>
+            <label>Voice<select value={selectedCharacter.voice ?? "sage"} onChange={e => setSelectedCharacter({...selectedCharacter, voice:e.target.value})}><option>sage</option><option>alloy</option><option>ash</option><option>coral</option><option>shimmer</option></select></label>
+            <label>Greeting<textarea value={selectedCharacter.greeting ?? ""} onChange={e => setSelectedCharacter({...selectedCharacter, greeting:e.target.value})}/></label>
+            <label>Backstory<textarea value={selectedCharacter.backstory ?? ""} onChange={e => setSelectedCharacter({...selectedCharacter, backstory:e.target.value})}/></label>
+            <label>Restrictions<textarea value={selectedCharacter.restrictions ?? ""} onChange={e => setSelectedCharacter({...selectedCharacter, restrictions:e.target.value})}/></label>
+            <label>Speaking speed<select value={selectedCharacter.speakingSpeed ?? "medium"} onChange={e => setSelectedCharacter({...selectedCharacter, speakingSpeed:e.target.value})}><option>slow</option><option>medium</option><option>fast</option></select></label>
+            <label className="check"><input type="checkbox" checked={selectedCharacter.memoryEnabled ?? true} onChange={e => setSelectedCharacter({...selectedCharacter, memoryEnabled:e.target.checked})}/> Enable long-term memory</label>
+          </div>
+          <div className="panel-actions"><button className="primary" onClick={saveCharacter}>Save character</button></div>
+        </section>}
+      </div>}
+
+      {page === "Stories" && <section className="panel">
+        <div className="panel-head"><div><h2>Interactive stories</h2><p>Branching nodes and caller-driven endings</p></div></div>
+        <div className="story-grid">{stories.map(story => <article className="story-card" key={story.id}>
+          <div className="story-icon"><BookOpen size={22}/></div><b>{story.title}</b><p>{story.premise}</p>
+          <div className="story-meta"><span>{story.nodes?.length ?? 0} nodes</span><span>{story._count?.progress ?? 0} active progress</span></div>
+        </article>)}</div>
+      </section>}
+
+      {page === "Call analytics" && <section className="panel"><div className="panel-head"><h2>Call history</h2></div><CallTable calls={calls}/></section>}
+
+      {page === "Settings" && <section className="panel settings-panel">
+        <h2>Privacy and memory</h2>
+        <p>Configure consent and retention for deployed characters from the Character editor and API. Recording consent must be configured per jurisdiction.</p>
+        {selectedCharacter && <div className="memory-summary"><b>{selectedCharacter.name}</b><span>{memories.length} stored memories loaded</span></div>}
+      </section>}
     </main>
   </div>;
 }
 
-function Metric({title,value,change,live=false}:any){ return <div className="metric"><div className="metric-top"><span>{title}</span><Activity size={18}/></div><strong>{value}</strong><p className={live?"live":""}>{live&&<i/>}{change}</p></div> }
-function Status({s}:any){ return <span className={`status ${s}`}>{s}</span> }
-function CallTable({calls}:any){ return <table><thead><tr><th>Caller</th><th>Direction</th><th>Status</th><th>Intent</th><th>Started</th><th>Duration</th></tr></thead><tbody>{calls.map((c:any)=><tr key={c.id}><td><b>{c.customer?.name || c.fromNumber || "Unknown"}</b><small>{c.fromNumber}</small></td><td>{c.direction}</td><td><Status s={c.status}/></td><td>{c.intent || "—"}</td><td>{new Date(c.createdAt).toLocaleString()}</td><td>{c.duration ? `${Math.floor(c.duration/60)}m ${c.duration%60}s` : "—"}</td></tr>)}</tbody></table> }
+function Metric({title, value, change, live=false}: any) {
+  return <div className="metric"><div className="metric-top"><span>{title}</span><Activity size={18}/></div><strong>{value}</strong><p className={live ? "live" : ""}>{live && <i/>}{change}</p></div>;
+}
+
+function CallTable({calls}: any) {
+  return <table><thead><tr><th>Caller</th><th>Status</th><th>Character intent</th><th>Duration</th><th>Summary</th></tr></thead><tbody>{calls.map((c:any)=><tr key={c.id}>
+    <td><b>{c.customer?.name || c.fromNumber || "Unknown caller"}</b><small>{c.fromNumber}</small></td>
+    <td><span className={`status ${c.status}`}>{c.status}</span></td>
+    <td>{c.intent || "Conversation"}</td>
+    <td>{c.duration ? `${Math.floor(c.duration/60)}m ${c.duration%60}s` : "â€”"}</td>
+    <td><span className="summary">{c.summary || "Awaiting call summary"}</span></td>
+  </tr>)}</tbody></table>;
+}
 
 createRoot(document.getElementById("root")!).render(<App/>);
-

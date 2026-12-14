@@ -23,12 +23,17 @@ appRouter.post("/twilio/voice/incoming", async (req, res) => {
   const callSid = String(req.body.CallSid ?? "");
   let customer = await prisma.customer.findUnique({ where: { phone: from } }).catch(() => null);
   const call = await prisma.call.upsert({ where: { twilioCallSid: callSid }, update: { status: "ringing", fromNumber: from }, create: { twilioCallSid: callSid, direction: "inbound", fromNumber: from, toNumber: String(req.body.To ?? ""), customerId: customer?.id } });
+  const characterSlug = String(req.query.character ?? "mara-the-timekeeper");
 
   const base = (process.env.PUBLIC_BASE_URL ?? "").replace(/^http/, "ws");
   const host = base.replace(/^wss?:\/\//, "");
   const protocol = base.startsWith("https") || base.startsWith("wss") ? "wss" : "ws";
   const response = new twilio.twiml.VoiceResponse();
-  response.connect().stream({ url: `${protocol}://${host}/twilio/media`, statusCallback: `${process.env.PUBLIC_BASE_URL ?? ""}/twilio/voice/status` });
+  response.connect().stream({
+    url: `${protocol}://${host}/twilio/media`,
+    statusCallback: `${process.env.PUBLIC_BASE_URL ?? ""}/twilio/voice/status`,
+    customParameters: { characterSlug, callerPhone: from }
+  } as any);
   res.type("text/xml").send(response.toString());
 });
 
@@ -85,6 +90,53 @@ appRouter.patch("/api/config", async (req, res) => {
 });
 
 appRouter.get("/api/audit", async (_req, res) => res.json(await prisma.auditLog.findMany({ take: 100, orderBy: { createdAt: "desc" } })));
+
+appRouter.get("/api/characters", async (_req, res) => {
+  res.json(await prisma.character.findMany({ orderBy: { updatedAt: "desc" }, include: { _count: { select: { callers: true, memories: true, stories: true } } } }));
+});
+
+appRouter.post("/api/characters", async (req, res) => {
+  const a = z.object({
+    name: z.string().min(1), slug: z.string().regex(/^[a-z0-9-]+$/),
+    backstory: z.string(), traits: z.array(z.string()).default([]),
+    speakingStyle: z.string(), emotionalBaseline: z.string().default("calm"),
+    motivations: z.array(z.string()).default([]), strengths: z.array(z.string()).default([]),
+    weaknesses: z.array(z.string()).default([]), knowledgeBounds: z.string(),
+    expressions: z.array(z.string()).default([]), greeting: z.string(),
+    voice: z.string().default("sage"), speakingSpeed: z.string().default("medium"),
+    pitch: z.string().default("medium"), memoryEnabled: z.boolean().default(true),
+    memoryRetentionDays: z.number().int().positive().nullable().optional(),
+    maxMemories: z.number().int().positive().default(40),
+    restrictions: z.string().nullable().optional(), active: z.boolean().default(true)
+  }).parse(req.body);
+  res.status(201).json(await prisma.character.create({ data: a }));
+});
+
+appRouter.patch("/api/characters/:id", async (req, res) => {
+  res.json(await prisma.character.update({ where: { id: req.params.id }, data: req.body }));
+});
+
+appRouter.get("/api/characters/:id/memories", async (req, res) => {
+  res.json(await prisma.characterMemory.findMany({ where: { characterId: req.params.id }, include: { caller: true }, orderBy: { createdAt: "desc" }, take: 200 }));
+});
+
+appRouter.get("/api/characters/:id/callers", async (req, res) => {
+  res.json(await prisma.characterCaller.findMany({ where: { characterId: req.params.id }, include: { _count: { select: { memories: true } } }, orderBy: { updatedAt: "desc" } }));
+});
+
+appRouter.get("/api/stories", async (req, res) => {
+  res.json(await prisma.story.findMany({ where: req.query.characterId ? { characterId: String(req.query.characterId) } : {}, include: { character: true, nodes: true, _count: { select: { progress: true } } }, orderBy: { updatedAt: "desc" } }));
+});
+
+appRouter.post("/api/stories", async (req, res) => {
+  const a = z.object({ characterId: z.string(), title: z.string(), premise: z.string(), recurringCharacters: z.array(z.string()).default([]), active: z.boolean().default(true) }).parse(req.body);
+  res.status(201).json(await prisma.story.create({ data: a }));
+});
+
+appRouter.post("/api/stories/:id/nodes", async (req, res) => {
+  const a = z.object({ key: z.string(), title: z.string(), narrative: z.string(), choices: z.array(z.object({ label: z.string(), nextNodeKey: z.string().optional() })).default([]), isEnding: z.boolean().default(false) }).parse(req.body);
+  res.status(201).json(await prisma.storyNode.create({ data: { storyId: req.params.id, ...a } }));
+});
 
 
 

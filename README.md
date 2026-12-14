@@ -1,30 +1,52 @@
-# AI Phone Receptionist
+# Voice-First AI NPC
 
-Production-oriented inbound/outbound AI receptionist built with Twilio Programmable Voice, Twilio Media Streams, OpenAI Realtime, PostgreSQL/Prisma, Express, TypeScript, and React.
+A production-oriented, real-time fictional character platform built with Twilio Voice/Media Streams, OpenAI Realtime, PostgreSQL/Prisma, Express/TypeScript, and React.
 
-## Features
+## Experience
 
-- Answers inbound calls and streams real-time bidirectional audio
-- OpenAI Realtime conversational model with interruption support
-- Database-backed customers, appointments, service requests, calls, transcripts, and audit logs
-- Function tools for availability, appointments, rescheduling, cancellation, customer lookup/creation, service requests, SMS, and human transfer
-- Idempotency protection for appointment and service-request operations
-- Twilio signature validation for voice/SMS webhooks
-- React admin dashboard for calls, customers, bookings, requests, and configuration
-- Structured post-call summaries and unresolved-request extraction
+The included character, Mara Vale, keeper of the fictional Midnight Archive, demonstrates:
 
-## Services requiring credentials
+- Natural real-time telephone conversation
+- Interruption-aware OpenAI Realtime voice
+- Returning-caller recognition
+- Long-term factual and preference memory
+- Stranger, acquaintance, friend, and trusted companion relationships
+- Branching stories across calls
+- Dynamic emotional state tools
+- Configurable voice, pacing, personality, restrictions, and memory retention
+- Multiple-character database and API support
+- Post-call summaries and memory extraction
+- Call, engagement, story, memory, and character analytics
 
-| Service | Requirement |
+Calls remain clearly framed as fictional AI-character roleplay. Mara must not present fictional events as real-world facts.
+
+## Architecture
+
+- `server/src/media.ts`: Twilio g711 audio to OpenAI Realtime WebSocket bridge
+- `server/src/character.ts`: character context, personality instructions, memories, relationships, emotion, and story tools
+- `server/src/routes.ts`: Twilio webhooks and admin APIs
+- `server/prisma/schema.prisma`: characters, callers, memories, stories, nodes, progress, calls, and audit data
+- `client/src/main.tsx`: character and story administration dashboard
+
+## Credentials
+
+Create `.env` from `.env.example` and supply:
+
+| Variable | Service |
 |---|---|
-| Twilio | Account SID, auth token, phone number, webhook URLs |
-| OpenAI | API key |
-| PostgreSQL/Supabase | `DATABASE_URL` |
+| `OPENAI_API_KEY` | OpenAI Realtime and summaries |
+| `TWILIO_ACCOUNT_SID` | Twilio |
+| `TWILIO_AUTH_TOKEN` | Twilio webhook validation |
+| `TWILIO_PHONE_NUMBER` | Twilio outbound/SMS number |
+| `DATABASE_URL` | PostgreSQL or Supabase |
+| `PUBLIC_BASE_URL` | Public HTTPS deployment URL |
+| `ADMIN_API_KEY` | Dashboard/API authentication |
 
-## Quick start
+## Local setup
 
 ```bash
 npm install
+docker compose up -d postgres
 cp .env.example .env
 npm run db:generate
 npm run db:migrate
@@ -32,38 +54,37 @@ npm run db:seed
 npm run dev
 ```
 
-PostgreSQL must be running before migration. Set `PUBLIC_BASE_URL` to a public HTTPS URL (ngrok, Cloudflare Tunnel, Render, Fly.io, etc.).
+Set `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/phone_receptionist` for the included Compose database.
 
-Configure the Twilio phone number:
+## Twilio configuration
 
-- Voice: `POST https://<public-host>/twilio/voice/incoming`
+Configure the Twilio telephone number with:
+
+- Voice webhook: `POST https://<public-host>/twilio/voice/incoming`
 - Status callback: `POST https://<public-host>/twilio/voice/status`
-- SMS status callback: optional
 
-Media Streams automatically connect to `wss://<host>/twilio/media`.
+The Media Stream connects to `wss://<host>/twilio/media`.
 
-## Deployment
+To route inbound calls to a character, use `https://<public-host>/twilio/voice/incoming?character=<character-slug>`.
 
-The server serves `client/dist` when built. Run migrations with `npm run db:migrate`, then start with `npm start`.
+## Character API
 
-For production, deploy behind HTTPS and a reverse proxy that supports WebSockets. Restrict database access and set `ADMIN_API_KEY` to a strong random value.
+Authenticated endpoints use `x-admin-api-key: $ADMIN_API_KEY`.
 
-## API authentication
+- `GET /api/characters`
+- `POST /api/characters`
+- `PATCH /api/characters/:id`
+- `GET /api/characters/:id/memories`
+- `GET /api/characters/:id/callers`
+- `GET /api/stories?characterId=:id`
+- `POST /api/stories`
+- `POST /api/stories/:id/nodes`
+- `GET /api/dashboard`
+- `GET /api/calls`
 
-Send `x-admin-api-key: $ADMIN_API_KEY` to `/api/*` admin endpoints.
+## Memory and privacy
 
-## Call consent
-
-Calls start with the assistant informing the caller that the call may be monitored or recorded for operational purposes. This does not replace jurisdiction-specific legal recording consent. Configure your Twilio recording policy after reviewing legal requirements.
-## Local database
-
-
-## Local database
-
-```bash
-docker compose up -d postgres
-# Set DATABASE_URL=postgresql://postgres:postgres@localhost:5432/phone_receptionist
-```
+Memories are character/caller scoped and can expire. The post-call extractor stores only 0-3 explicitly volunteered durable facts. Configure `memoryRetentionDays`, `maxMemories`, and character restrictions. Caller consent and local recording laws must be reviewed before enabling call recording.
 
 ## Testing
 
@@ -72,3 +93,14 @@ npm test
 npm run build
 ```
 
+## Deployment
+
+Build and deploy behind HTTPS with WebSocket support:
+
+```bash
+npm run db:migrate
+npm run build
+npm start
+```
+
+Use a managed PostgreSQL/Supabase database, secret manager, persistent logs, and at least one TLS-terminating reverse proxy in production.

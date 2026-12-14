@@ -135,5 +135,110 @@ model AgentConfig {
   updatedAt      DateTime @updatedAt
 }
 
+model Character {
+  id                String   @id @default(cuid())
+  name              String
+  slug              String   @unique
+  backstory         String
+  traits            String[]
+  speakingStyle     String
+  emotionalBaseline String   @default("calm")
+  motivations       String[]
+  strengths         String[]
+  weaknesses        String[]
+  knowledgeBounds   String
+  expressions       String[]
+  greeting          String
+  voice             String   @default("sage")
+  speakingSpeed     String   @default("medium")
+  pitch             String   @default("medium")
+  memoryEnabled     Boolean  @default(true)
+  memoryRetentionDays Int?
+  maxMemories       Int      @default(40)
+  restrictions      String?
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  callers           CharacterCaller[]
+  memories          CharacterMemory[]
+  stories           Story[]
+  progress          StoryProgress[]
+}
+
+model CharacterCaller {
+  id             String   @id @default(cuid())
+  characterId    String
+  character      Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  phone          String
+  displayName    String?
+  relationship   String   @default("stranger")
+  relationshipScore Int   @default(0)
+  consentRecorded Boolean  @default(false)
+  retentionDays  Int?
+  lastSeenAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  memories       CharacterMemory[]
+  progress       StoryProgress[]
+  @@unique([characterId, phone])
+}
+
+model CharacterMemory {
+  id          String   @id @default(cuid())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  callerId    String
+  caller      CharacterCaller @relation(fields: [callerId], references: [id], onDelete: Cascade)
+  kind        String   @default("fact")
+  content     String
+  importance  Int      @default(5)
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+  @@index([characterId, callerId, importance])
+}
+
+model Story {
+  id          String   @id @default(cuid())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  title       String
+  premise     String
+  recurringCharacters String[]
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  nodes       StoryNode[]
+  progress    StoryProgress[]
+}
+
+model StoryNode {
+  id          String   @id @default(cuid())
+  storyId     String
+  story       Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  key         String
+  title       String
+  narrative   String
+  choices     Json
+  isEnding    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  @@unique([storyId, key])
+}
+
+model StoryProgress {
+  id          String   @id @default(cuid())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  storyId     String
+  story       Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  callerId    String
+  caller      CharacterCaller @relation(fields: [callerId], references: [id], onDelete: Cascade)
+  currentNodeKey String
+  history     Json
+  status      String   @default("in_progress")
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+  @@unique([storyId, callerId])
+}
+
 
 
